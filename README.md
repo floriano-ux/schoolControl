@@ -106,18 +106,25 @@ Para proporcionar reatividade em tempo real sem a necessidade de reescrever o fr
 * **WebSocket e Diff de DOM:** Quando ocorrem mutações no banco de dados (por exemplo, lançamento de notas, criação ou trancamento de matrículas), o servidor IHP reexecuta a action, recomputa as métricas no domínio funcional e despacha o diff HTML via WebSocket.
 * **Atualização transparente no navegador:** O `ihp-auto-refresh.js` integrado com `morphdom` aplica a atualização cirurgicamente nos nós alterados do DOM sem recarregar a página e sem necessidade de código JavaScript manual.
 
-## Mapa das sprints no código
+---
 
-Procure pelos comentários `Início da Sprint` e `Fim da Sprint`. Eles marcam os blocos de referência, pois as sprints seguintes também evoluem código das anteriores.
+## Qualidade, Testes e Arquitetura (Sprint 5)
 
-| Sprint | Onde encontrar os blocos principais |
-| --- | --- |
-| 0 · Ambiente e estrutura | [Inicialização](start) e [entrada do IHP](Main.hs) |
-| 1 · Modelagem funcional | [Tipos, médias e composição das notas](Application/Domain/Notas.hs) |
-| 2 · CRUD e validações | [Cursos](Web/Controller/Courses.hs), [notas](Web/Controller/Grades.hs) e [consultas funcionais](Application/Domain/Relatorios.hs) |
-| 3 · Segurança e fluxo de cadastro | [Política de senha, hash e criptografia](Application/Security.hs) e [cadastro público](Web/Controller/Registrations.hs) |
-| 4 · Interface e relatórios | [Layout](Web/View/Layout.hs), [estilos responsivos](static/app.css) e [dashboard](Web/View/Reports/Index.hs) |
-| 5 · Qualidade e recuperação | [Tratamento de falhas](Application/Helper/Controller.hs) e [integração](Test/Integration.hs). O trabalho separado de testes de carga está na branch `feat/sprint5`. |
+* **Tratamento de erros monádico:** `Application.Errors` define o tipo `AppError` e o monad
+  `AppM = ExceptT AppError IO`. Exceções de banco são capturadas num único ponto (`capturarInfra`) e
+  traduzidas pelo SQLSTATE (UNIQUE → `Conflito`, FK/CHECK → `ErroDeValidacao`, resto → `FalhaDeInfra`,
+  cujo detalhe só vai para o log). Usado na criação/edição/exclusão de matrículas e no cadastro.
+* **Testes unitários** (`Test/Main.hs`): domínio, CPS, lazy, `AppError`/`AppM`, Reader, bcrypt e AES.
+* **Testes de integração** (`Test/Integration.hs`): PostgreSQL real, com schema e fixtures; cobrem CRUD,
+  restrições UNIQUE/FK/CHECK, cascata, relatórios sobre dados gravados e senha/CPF persistidos.
+* **Teste de stress** (`scripts/stress.sh`): `wrk` contra páginas públicas, listagem e dashboard
+  autenticado; resultados em `docs/stress/`.
+* **Arquitetura e decisões:** [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
+
+```bash
+nix flake check --impure -L   # unitários + integração
+./scripts/stress.sh           # stress (com o app rodando via ./start)
+```
 
 ## Equipe
 

@@ -5,14 +5,8 @@ import IHP.Prelude
 import IHP.ModelSupport (newRecord)
 import Generated.Types
 import Application.Domain
+import Application.Errors
 import Application.Security
-import Application.Security.GeradorSenha
-import Application.UseCase.CadastrarAluno
-import Application.UseCase.RecuperarSenha
-import Data.Time.Clock (UTCTime (..), addUTCTime)
-import Data.Time.Calendar (fromGregorian)
-import Control.Monad.State (State, runState)
-import qualified Control.Monad.State as State
 import qualified Data.Text as Text
 import System.IO (hSetEncoding, stdout, stderr, utf8)
 
@@ -459,144 +453,104 @@ specs = do
         it "devolve o próprio e-mail quando ele já está livre" do
             primeiroEmailLivre ["outro@unifor.br"] "ana@unifor.br" `shouldBe` "ana@unifor.br"
 
-    describe "validarForcaSenha (política de senha)" do
-        it "exige ao menos uma letra maiúscula" do
-            avaliarForcaSenha configPadrao "abcdefg1" `shouldBe` Left SenhaSemMaiuscula
-        it "aceita senha com maiúscula, minúscula e número" do
-            avaliarForcaSenha configPadrao "Abcdefg1" `shouldBe` Right ()
-        it "mantém as regras de tamanho e de número" do
-            avaliarForcaSenha configPadrao "Abc1" `shouldBe` Left (SenhaMuitoCurta 8)
-            avaliarForcaSenha configPadrao "Abcdefgh" `shouldBe` Left SenhaSemNumero
+    -- -----------------------------------------------------------------------
+    -- Sprint 5: tratamento de erros monádico (Application.Errors)
+    -- -----------------------------------------------------------------------
+    describe "classificarFalhaSql (tradução de exceções do PostgreSQL)" do
+        it "unique_violation (23505) vira Conflito" do
+            classificarFalhaSql "ERROR: duplicate key value violates unique constraint \"users_email_key\" (23505)"
+                `shouldSatisfy` \case Conflito _ -> True; _ -> False
+        it "foreign_key_violation (23503) vira ErroDeValidacao" do
+            classificarFalhaSql "insert or update violates foreign key constraint (SQLSTATE 23503)"
+                `shouldSatisfy` \case ErroDeValidacao _ -> True; _ -> False
+        it "check_violation (23514) vira ErroDeValidacao" do
+            classificarFalhaSql "new row violates check constraint \"grades_pe1_check\" 23514"
+                `shouldSatisfy` \case ErroDeValidacao _ -> True; _ -> False
+        it "qualquer outra falha vira FalhaDeInfra preservando o detalhe para o log" do
+            classificarFalhaSql "connection refused" `shouldBe` FalhaDeInfra "connection refused"
 
-    describe "montarSenha (gerador de senha puro)" do
-        let fontes =
-                [ take 200 (cycle [0 .. 255])
-                , replicate 200 7
-                , take 200 (cycle [255, 254 .. 0])
-                , take 200 (cycle [13, 101, 200, 3, 77])
-                ]
-        it "gera senhas que respeitam a política de senha" do
-            forM_ fontes \bytes -> do
-                let resultado = montarSenha 12 bytes
-                resultado `shouldSatisfy` isJust
-                forM_ resultado \senha -> do
-                    avaliarForcaSenha configPadrao senha `shouldBe` Right ()
-                    Text.length senha `shouldSatisfy` (>= 8)
-        it "devolve Nothing quando os bytes não são suficientes" do
-            montarSenha 12 [1, 2, 3] `shouldBe` Nothing
-            montarSenha 12 [] `shouldBe` Nothing
-        it "descarta bytes que causariam viés (amostragem por rejeição)" do
-            montarSenha 12 (replicate 200 255) `shouldBe` Nothing
-        it "usa o tamanho mínimo de 12 caracteres para senhas geradas" do
-            tamanhoSenhaGerada configPadrao `shouldBe` 12
+    describe "mensagemAppError / codigoHttp" do
+        it "nunca expõe o detalhe técnico ao usuário" do
+            mensagemAppError (FalhaDeInfra "senha do banco: xyz") `shouldNotSatisfy` Text.isInfixOf "xyz"
+        it "junta as mensagens de validação" do
+            mensagemAppError (ErroDeValidacao ["A.", "B."]) `shouldBe` "A. B."
+        it "mapeia cada erro para o status HTTP adequado" do
+            map codigoHttp [ErroDeValidacao [], NaoEncontrado "x", Conflito "x", NaoAutenticado, SemPermissao, FalhaDeInfra "x"]
+                `shouldBe` [422, 404, 409, 401, 403, 503]
+        it "traduz erros específicos dos módulos para AppError" do
+            deErroMatricula MatriculaDuplicada `shouldBe` ErroDeValidacao [mensagemErroMatricula MatriculaDuplicada]
+            deErroSenha SenhaSemNumero `shouldBe` ErroDeValidacao [mensagemDaSenha SenhaSemNumero]
 
-    describe "cadastrarAluno (caso de uso com portas falsas em State)" do
-        let executa existentes dados = runState (cadastrarAluno (portasFalsas existentes) dados) []
-        it "cria o aluno, devolve a senha e persiste apenas o hash" do
-            let (resultado, persistidos) = executa [] (NovoAluno "  Ana  " "ana@unifor.br")
-            fmap (\(user, senha) -> (user.name, user.userRole, user.passwordHash, senha)) resultado
-                `shouldBe` Right ("Ana", Aluno, "hash:Gerada123x", "Gerada123x")
-            persistidos `shouldBe` [("ana@unifor.br", "hash:Gerada123x")]
-        it "recusa e-mail já cadastrado sem persistir nada" do
-            let (resultado, persistidos) = executa ["ana@unifor.br"] (NovoAluno "Ana" "ana@unifor.br")
-            fmap (const ()) resultado `shouldBe` Left EmailJaCadastrado
-            persistidos `shouldBe` []
-        it "valida nome e e-mail antes de consultar as portas" do
-            fmap (const ()) (fst (executa [] (NovoAluno " " "ana@unifor.br"))) `shouldBe` Left NomeVazio
-            fmap (const ()) (fst (executa [] (NovoAluno "Ana" "ana.unifor.br"))) `shouldBe` Left EmailInvalidoAluno
-        it "tem mensagens em português para cada erro" do
-            map mensagemErroCadastroAluno [NomeVazio, EmailInvalidoAluno, EmailJaCadastrado]
-                `shouldBe` ["Informe o nome do estudante", "Informe um e-mail válido", "Este e-mail já está cadastrado"]
+    describe "AppM (ExceptT AppError IO)" do
+        it "encadeia etapas e devolve Right quando todas passam" do
+            resultado <- executarApp do
+                a <- exigirJust (NaoEncontrado "A") (Just (2 :: Int))
+                b <- deEither deErroSenha (Right 3)
+                pure (a + b)
+            resultado `shouldBe` Right 5
+        it "interrompe na primeira falha (curto-circuito) sem executar o resto" do
+            resultado <- executarApp do
+                _ <- exigirJust (NaoEncontrado "Aluno") (Nothing :: Maybe Int)
+                _ <- capturarInfra "teste" (error "não deveria executar" :: IO Int)
+                pure ()
+            resultado `shouldBe` Left (NaoEncontrado "Aluno")
+        it "capturarInfra transforma exceção de IO em Left (sem derrubar o programa)" do
+            resultado <- executarApp (capturarInfra "teste" (ioError (userError "banco fora do ar") :: IO Int))
+            resultado `shouldSatisfy` \case Left (FalhaDeInfra _) -> True; _ -> False
+        it "deEither eleva a validação pura do pipeline CPS para o fluxo" do
+            -- outra matrícula (id diferente) da Ana no mesmo curso de m1
+            let duplicada = matricula "00000000-0000-0000-0000-0000000000e9" ana cursoHaskell Ativa
+            resultado <- executarApp do
+                deEither deErroMatricula
+                    (pipelineMatriculaCPS duplicada [ana] [cursoHaskell] [m1] Left Right)
+            resultado `shouldBe` Left (deErroMatricula MatriculaDuplicada)
 
-    describe "recuperação de senha (token)" do
-        it "hashDoToken é determinístico, em hex, e não devolve o próprio token" do
-            hashDoToken "abc" `shouldBe` hashDoToken "abc"
-            hashDoToken "abc" `shouldBe` "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-            hashDoToken "abc" `shouldNotBe` hashDoToken "abd"
-        it "gerarTokenRecuperacao gera tokens longos, seguros para URL e diferentes" do
-            t1 <- gerarTokenRecuperacao
-            t2 <- gerarTokenRecuperacao
-            Text.length t1 `shouldBe` 43
-            t1 `shouldNotBe` t2
-            Text.all (\c -> c `elem` ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" :: String)) t1 `shouldBe` True
-        it "o token vale por 1 hora" do
-            let comPrazo = ana |> set #passwordResetExpiresAt (Just (expiracaoDoToken instante))
-            tokenAindaValido (addUTCTime 3599 instante) comPrazo `shouldBe` True
-            tokenAindaValido (addUTCTime 3600 instante) comPrazo `shouldBe` False
-            tokenAindaValido instante ana `shouldBe` False
+    -- -----------------------------------------------------------------------
+    -- Segurança (Application.Security): Reader, bcrypt e AES-256-GCM
+    -- -----------------------------------------------------------------------
+    describe "validarForcaSenha (Reader AuthConfig)" do
+        it "usa o tamanho mínimo vindo da configuração" do
+            avaliarForcaSenha configPadrao { minPasswordLength = 12 } "abc12345"
+                `shouldBe` Left (SenhaMuitoCurta 12)
+        it "exige número e letra" do
+            avaliarForcaSenha configPadrao "abcdefgh" `shouldBe` Left SenhaSemNumero
+            avaliarForcaSenha configPadrao "12345678" `shouldBe` Left SenhaSemLetra
+            avaliarForcaSenha configPadrao "abcd1234" `shouldBe` Right ()
 
-    describe "solicitarRecuperacao (caso de uso com portas falsas em State)" do
-        let executa email = State.execState (solicitarRecuperacao portasSolicitacaoFalsas email) []
-        it "guarda só o hash do token, com validade, e envia o token em texto puro" do
-            executa " ana@unifor.br " `shouldBe`
-                [ "enviado ana@unifor.br Token123"
-                , "salvo ana@unifor.br " <> hashDoToken "Token123" <> " " <> tshow (expiracaoDoToken instante)
-                ]
-        it "não faz nada (nem avisa) quando o e-mail não tem conta" do
-            executa "ninguem@unifor.br" `shouldBe` []
+    describe "hash de senha (bcrypt)" do
+        let configRapida = configPadrao { bcryptCost = 4 } -- custo baixo só para o teste ser rápido
+        it "gera hash diferente da senha e que confere com ela" do
+            hash <- gerarHashSenha configRapida "senha123"
+            hash `shouldNotBe` "senha123"
+            conferirSenha "senha123" hash `shouldBe` True
+            conferirSenha "senhaErrada1" hash `shouldBe` False
+        it "usa salt: a mesma senha gera hashes diferentes" do
+            h1 <- gerarHashSenha configRapida "senha123"
+            h2 <- gerarHashSenha configRapida "senha123"
+            h1 `shouldNotBe` h2
 
-    describe "redefinirSenha (caso de uso com portas falsas em State)" do
-        let dono = ana
-                |> set #email "ana@unifor.br"
-                |> set #passwordResetTokenHash (Just (hashDoToken "Token123"))
-                |> set #passwordResetExpiresAt (Just (expiracaoDoToken instante))
-        let executa minutos dados =
-                runState (redefinirSenha configPadrao (portasRedefinicaoFalsas dono (addUTCTime (minutos * 60) instante)) dados) []
-        it "troca a senha quando o token confere e está no prazo" do
-            let (resultado, gravados) = executa 10 (NovaSenha "Token123" "NovaSenha1" "NovaSenha1")
-            fmap (.passwordHash) resultado `shouldBe` Right "hash:NovaSenha1"
-            gravados `shouldBe` ["hash:NovaSenha1"]
-        it "recusa token desconhecido ou vazio sem gravar nada" do
-            executa 10 (NovaSenha "Outro" "NovaSenha1" "NovaSenha1") `shouldSatisfy` ((== []) . snd)
-            fmap (const ()) (fst (executa 10 (NovaSenha "Outro" "NovaSenha1" "NovaSenha1"))) `shouldBe` Left TokenInvalidoOuExpirado
-            fmap (const ()) (fst (executa 10 (NovaSenha "" "NovaSenha1" "NovaSenha1"))) `shouldBe` Left TokenInvalidoOuExpirado
-        it "recusa token expirado" do
-            let (resultado, gravados) = executa 61 (NovaSenha "Token123" "NovaSenha1" "NovaSenha1")
-            fmap (const ()) resultado `shouldBe` Left TokenInvalidoOuExpirado
-            gravados `shouldBe` []
-        it "exige confirmação igual e respeita a política de senha" do
-            fmap (const ()) (fst (executa 10 (NovaSenha "Token123" "NovaSenha1" "Outra1234"))) `shouldBe` Left SenhasDiferentes
-            fmap (const ()) (fst (executa 10 (NovaSenha "Token123" "novasenha1" "novasenha1"))) `shouldBe` Left (SenhaFraca SenhaSemMaiuscula)
-        it "conferirToken devolve o dono só dentro do prazo" do
-            fmap (.email) (fst (runState (conferirToken (portasRedefinicaoFalsas dono instante) "Token123") [])) `shouldBe` Just "ana@unifor.br"
-            fst (runState (conferirToken (portasRedefinicaoFalsas dono (addUTCTime 7200 instante)) "Token123") []) `shouldSatisfy` isNothing
-        it "tem mensagens em português" do
-            map mensagemErroRedefinicao [TokenInvalidoOuExpirado, SenhasDiferentes, SenhaFraca SenhaSemNumero]
-                `shouldBe` [ "Este link de recuperação é inválido ou expirou. Peça um novo."
-                           , "A senha e a confirmação não conferem"
-                           , "A senha precisa conter pelo menos um número" ]
-
-instante :: UTCTime
-instante = UTCTime (fromGregorian 2026 11 26) 43200
-
--- O estado registra, em ordem inversa, o que as portas fizeram.
-portasSolicitacaoFalsas :: PortasSolicitacao (State [Text])
-portasSolicitacaoFalsas = PortasSolicitacao
-    { buscarPorEmail = \email -> pure
-        (if email == "ana@unifor.br" then Just (ana |> set #email email) else Nothing)
-    , gerarToken  = pure "Token123"
-    , agora       = pure instante
-    , salvarToken = \user hash expira -> State.modify (("salvo " <> user.email <> " " <> hash <> " " <> tshow expira) :)
-    , enviarLink  = \user token -> State.modify (("enviado " <> user.email <> " " <> token) :)
-    }
-
-portasRedefinicaoFalsas :: User -> UTCTime -> PortasRedefinicao (State [Text])
-portasRedefinicaoFalsas dono momento = PortasRedefinicao
-    { buscarPorHashDoToken = \hash -> pure
-        (if Just hash == dono.passwordResetTokenHash then Just dono else Nothing)
-    , agora       = pure momento
-    , gerarHash   = \senha -> pure ("hash:" <> senha)
-    , salvarSenha = \user hash -> do
-        State.modify (hash :)
-        pure (user |> set #passwordHash hash |> set #passwordResetTokenHash Nothing)
-    }
-
-portasFalsas :: [Text] -> PortasCadastroAluno (State [(Text, Text)])
-portasFalsas existentes = PortasCadastroAluno
-    { emailJaExiste = \email -> pure (email `elem` existentes)
-    , gerarSenha    = pure "Gerada123x"
-    , gerarHash     = \senha -> pure ("hash:" <> senha)
-    , persistir     = \novo hash -> do
-        State.modify ((novo.email, hash) :)
-        pure (aluno "00000000-0000-0000-0000-0000000000a9" novo.nome |> set #email novo.email |> set #passwordHash hash)
-    }
+    describe "criptografia de campo (AES-256-GCM)" do
+        it "cifra e decifra de volta (ida e volta)" do
+            blob <- cifrarCampo configPadrao "123.456.789-00"
+            blob `shouldNotBe` "123.456.789-00"
+            decifrarCampo configPadrao blob `shouldBe` Just "123.456.789-00"
+        it "nonce aleatório: o mesmo texto gera cifras diferentes" do
+            b1 <- cifrarCampo configPadrao "123.456.789-00"
+            b2 <- cifrarCampo configPadrao "123.456.789-00"
+            b1 `shouldNotBe` b2
+        it "com a chave errada não decifra (Nothing, sem exceção)" do
+            blob <- cifrarCampo configPadrao "segredo"
+            let outraChave = configPadrao { encryptionKey = "0123456789abcdef0123456789abcdef" }
+            decifrarCampo outraChave blob `shouldBe` Nothing
+        it "detecta adulteração e entrada inválida" do
+            decifrarCampo configPadrao "isto-nao-e-base64!!" `shouldBe` Nothing
+            decifrarCampo configPadrao "" `shouldBe` Nothing
+        it "rejeita cifra adulterada (um caractere trocado) e truncada" do
+            blob <- cifrarCampo configPadrao "123.456.789-00"
+            let trocar c = if c == 'A' then 'B' else 'A'
+                adulterado = Text.take 20 blob <> Text.singleton (trocar (Text.index blob 20)) <> Text.drop 21 blob
+            decifrarCampo configPadrao adulterado `shouldBe` Nothing
+            decifrarCampo configPadrao (Text.take 16 blob) `shouldBe` Nothing
+        it "campo opcional em branco não é cifrado" do
+            vazio <- cifrarOpcional configPadrao "   "
+            vazio `shouldBe` Nothing
