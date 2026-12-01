@@ -92,6 +92,16 @@ data RegistrationsController
     | CreateRegistrationAction
     deriving (Eq, Show, Data)
 
+-- Recuperação de senha ("Esqueci minha senha"): pedir o link e definir a nova senha.
+data PasswordResetsController
+    = NewPasswordResetAction
+    | CreatePasswordResetAction
+    | EditPasswordResetAction { token :: !Text }
+    | UpdatePasswordResetAction
+    deriving (Eq, Show, Data)
+
+-- Endereço remetente dos e-mails do sistema (variável MAIL_FROM, lida em Config.hs).
+newtype RemetenteEmail = RemetenteEmail Text
 
 -- Item do select de aluno no lançamento de notas ("Aluno (status)").
 data OpcaoMatricula = OpcaoMatricula

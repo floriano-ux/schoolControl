@@ -9,6 +9,7 @@ import Web.Controller.Boletim
 import Web.Controller.Courses
 import Web.Controller.Enrollments
 import Web.Controller.Grades
+import Web.Controller.PasswordResets
 import Web.Controller.Reports
 import Web.Controller.Registrations
 import Web.Controller.Sessions
@@ -21,6 +22,7 @@ instance FrontController WebApplication where
     controllers = 
         [ startPage WelcomeAction
         -- Generator Marker
+        , parseRoute @PasswordResetsController
         , parseRoute @RegistrationsController
         , parseRoute @SessionsController
         , parseRoute @UsersController

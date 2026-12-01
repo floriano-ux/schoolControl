@@ -90,3 +90,10 @@ DELETE /DeleteSession DeleteSessionAction
 GET /Register NewRegistrationAction
 POST /CreateRegistration CreateRegistrationAction
 |]
+
+[routes|PasswordResetsController
+GET /EsqueciSenha NewPasswordResetAction
+POST /SolicitarRecuperacao CreatePasswordResetAction
+GET /RedefinirSenha?token EditPasswordResetAction
+POST /SalvarNovaSenha UpdatePasswordResetAction
+|]
