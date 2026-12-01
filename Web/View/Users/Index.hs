@@ -9,7 +9,7 @@ instance View IndexView where
 
         {cabecalhoPagina "Usuários" novoUsuario}
         <div class="card">
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Usuários">
                 <table class="table table-hover">
                     <thead>
                         <tr>

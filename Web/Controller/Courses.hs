@@ -1,3 +1,4 @@
+-- Início da Sprint 2 — CRUD e validações de cursos.
 module Web.Controller.Courses where
 
 import Web.Controller.Prelude
@@ -21,6 +22,7 @@ instance Controller CoursesController where
 
     action ShowCourseAction { courseId } = do
         course <- fetch courseId
+        subjects <- query @Subject |> filterWhere (#courseId, courseId) |> orderBy #name |> fetch
         render ShowView { .. }
 
     action EditCourseAction { courseId } = do
@@ -64,3 +66,4 @@ buildCourse course = course
     |> fill @'["name", "workload"]
     |> validateField #name (nonEmpty |> withCustomErrorMessage "Informe o nome do curso")
     |> validateField #workload (viaDominio validarCargaHoraria)
+-- Fim da Sprint 2.

@@ -1,18 +1,20 @@
+-- Início da Sprint 3 — cadastro público e autenticação.
 module Web.Controller.Registrations where
 
 import Web.Controller.Prelude
 import Web.View.Registrations.New
+import qualified Data.Text as Text
 
 -- Cadastro público de novos usuários.
 -- Toda conta criada por aqui recebe o papel mais restrito (Aluno).
 instance Controller RegistrationsController where
     action NewRegistrationAction =
-        render NewView { nome = "", email = "" }
+        render NewView { nome = "", email = "", erro = Nothing }
 
     action CreateRegistrationAction = do
         let dados = DadosCadastro
-                { nomeCadastro        = param "name"
-                , emailCadastro       = param "email"
+                { nomeCadastro        = Text.strip (param "name")
+                , emailCadastro       = Text.toLower (Text.strip (param "email"))
                 , senhaCadastro       = param "password"
                 , confirmacaoCadastro = param "passwordConfirmation"
                 }
@@ -21,8 +23,7 @@ instance Controller RegistrationsController where
 
         -- Reexibe o formulário com uma mensagem amigável (e repreenche o que foi digitado).
         let reexibirFormulario mensagem = do
-                setErrorMessage mensagem
-                render NewView { nome = dados.nomeCadastro, email = dados.emailCadastro }
+                render NewView { nome = dados.nomeCadastro, email = dados.emailCadastro, erro = Just mensagem }
 
         -- Força da senha (Reader, em Application.Security), traduzida para mensagem.
         let forcaSenha = case avaliarForcaSenha config dados.senhaCadastro of
@@ -30,7 +31,7 @@ instance Controller RegistrationsController where
                 Right ()  -> Right ()
 
         -- Leitura dos e-mails já usados (ponto que pode falhar por problema de banco).
-        usadosResult <- tentar "cadastro" (map (.email) <$> fetch (query @User))
+        usadosResult <- tentar "cadastro" (map (Text.toLower . Text.strip . (.email)) <$> fetch (query @User))
         case usadosResult of
             Left mensagem -> reexibirFormulario mensagem
             Right usados -> do
@@ -42,7 +43,7 @@ instance Controller RegistrationsController where
 
                 pipelineCadastroCPS dados forcaSenha emailEmUso
                     (\mensagem -> do
-                        logAuthWarn ("cadastro recusado para " <> dados.emailCadastro <> ": " <> mensagem)
+                        logAuthWarn "cadastro recusado por dados inválidos ou e-mail já utilizado"
                         reexibirFormulario mensagem)
                     (\ok -> do
                         -- AppM: o hash (IO) e o INSERT rodam no mesmo fluxo. Se o e-mail
@@ -64,4 +65,5 @@ instance Controller RegistrationsController where
                                 login novoUsuario
                                 logAuthInfo ("nova conta criada: " <> ok.emailCadastro)
                                 setSuccessMessage "Conta criada com sucesso. Bem-vindo(a)!"
-                                redirectToPath "/")
+                                redirectToPathSeeOther "/")
+-- Fim da Sprint 3.

@@ -1,10 +1,16 @@
 module Application.Helper.Controller
     ( viaDominio
+    , viaSenha
     , exigirPermissao
-    , opcoesDeMatricula
+    , opcoesDeAluno
+    , carregarMatriculasDetalhadas
+    , buscarMatriculaDetalhada
+    , matriculasVisiveisPara
+    , exigirMatriculaVisivel
     , tentar
     , logAuthInfo
     , logAuthWarn
+    , logAuthError
     ) where
 
 import IHP.ControllerPrelude
@@ -12,6 +18,7 @@ import Generated.Types
 import Web.Types
 import Web.Routes ()
 import Application.Domain
+import Application.Security (AuthConfig, avaliarForcaSenha, mensagemDaSenha)
 import Control.Exception (try, SomeException, displayException)
 import qualified Data.Text.IO as Text.IO
 import System.IO (stderr)
@@ -24,6 +31,11 @@ viaDominio :: (valor -> Either ErroValidacao valor) -> valor -> ValidatorResult
 viaDominio validar valor = case validar valor of
     Right _   -> Success
     Left erro -> Failure (mensagemDeErro erro)
+
+viaSenha :: AuthConfig -> Text -> ValidatorResult
+viaSenha config senha = case avaliarForcaSenha config senha of
+    Right ()  -> Success
+    Left erro -> Failure (mensagemDaSenha erro)
 
 -- Garante que há um usuário logado e que o papel dele permite a operação.
 -- Sem login: redireciona para a tela de login (e volta para cá depois de entrar).
@@ -41,6 +53,7 @@ exigirPermissao operacao recurso = case currentUserOrNothing @User of
             earlyReturn (redirectToPath "/")
 
 -- ---------------------------------------------------------------------------
+-- Início da Sprint 5 — tratamento de falhas e logs.
 -- Tratamento de erros e logs dos fluxos de autenticação
 -- ---------------------------------------------------------------------------
 
@@ -66,18 +79,41 @@ logAuthInfo mensagem = escreverLog "INFO" ("[auth] " <> mensagem)
 logAuthWarn :: Text -> IO ()
 logAuthWarn mensagem = escreverLog "WARN" ("[auth] " <> mensagem)
 
+-- Log de erro de um fluxo de autenticação (ex.: falha ao enviar e-mail).
+logAuthError :: Text -> IO ()
+logAuthError mensagem = escreverLog "ERROR" ("[auth] " <> mensagem)
+
 -- Escreve uma linha no log do servidor (stderr), que o IHP exibe no terminal.
 escreverLog :: Text -> Text -> IO ()
 escreverLog nivel mensagem = Text.IO.hPutStrLn stderr ("[" <> nivel <> "] " <> mensagem)
+-- Fim da Sprint 5.
 
--- Opções do select de matrícula, em ordem alfabética: "Aluno — Curso (status)".
-opcoesDeMatricula :: [Student] -> [Course] -> [Enrollment] -> [OpcaoMatricula]
-opcoesDeMatricula students courses enrollments =
-    sortOn (.rotulo) (map opcao enrollments)
-  where
-    opcao enrollment = OpcaoMatricula
-        { matriculaId = enrollment.id
-        , rotulo = nomeDoAluno students enrollment.studentId
-            <> " — " <> nomeDoCurso courses enrollment.courseId
-            <> " (" <> nomeDoStatus enrollment.status <> ")"
-        }
+-- Opções do select de aluno no lançamento de notas: "Aluno (status)".
+opcoesDeAluno :: [MatriculaDetalhada] -> [OpcaoMatricula]
+opcoesDeAluno = map \m -> OpcaoMatricula
+    { matriculaId = m.matricula.id
+    , rotulo = m.aluno.name <> " (" <> nomeDoStatus m.matricula.status <> ")"
+    }
+
+carregarMatriculasDetalhadas :: (?modelContext :: ModelContext) => IO [MatriculaDetalhada]
+carregarMatriculasDetalhadas = do
+    users       <- query @User |> fetch
+    subjects    <- query @Subject |> fetch
+    courses     <- query @Course |> fetch
+    enrollments <- query @Enrollment |> fetch
+    pure (detalharMatriculas users subjects courses enrollments)
+
+buscarMatriculaDetalhada :: (?modelContext :: ModelContext) => Id Enrollment -> IO MatriculaDetalhada
+buscarMatriculaDetalhada enrollmentId = do
+    enrollment <- fetch enrollmentId
+    student    <- fetch enrollment.studentId
+    subject    <- fetch enrollment.subjectId
+    course     <- fetch subject.courseId
+    pure MatriculaDetalhada { matricula = enrollment, aluno = student, disciplina = subject, curso = course }
+
+matriculasVisiveisPara :: (?modelContext :: ModelContext) => User -> IO [MatriculaDetalhada]
+matriculasVisiveisPara user = matriculasVisiveis user <$> carregarMatriculasDetalhadas
+
+-- 404 quando a matrícula não pertence ao escopo do usuário (ex.: disciplina de outro professor).
+exigirMatriculaVisivel :: (?request :: Request, ?respond :: Respond) => User -> MatriculaDetalhada -> IO ()
+exigirMatriculaVisivel user detalhe = notFoundWhen (not (matriculaVisivel user detalhe))

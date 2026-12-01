@@ -1,5 +1,5 @@
 /* ==========================================================================
-   SGA-Func — Design System
+   School Control — Design System
    Inspiração visual: Symbolab (teal/verde-água + navy, fundo claro, bastante
    respiro, cantos arredondados e uma cara amigável de educação).
    Este arquivo apenas ESTILIZA os componentes do Bootstrap já usados nas views.
@@ -8,7 +8,7 @@
 :root {
     /* Cores da marca */
     --sga-primary: #15b7a6;
-    --sga-primary-hover: #0f9789;
+    --sga-primary-hover: #08766b;
     --sga-primary-soft: #e3f7f4;
     --sga-navy: #17233f;
     --sga-navy-soft: #24324f;
@@ -528,3 +528,115 @@ a.card:hover {
 .sga-auth-sub {
     color: var(--sga-muted);
 }
+
+/* Início da Sprint 4 — navegação, formulários e relatórios responsivos. */
+.btn-primary {
+    --bs-btn-bg: #08766b;
+    --bs-btn-border-color: #08766b;
+    --bs-btn-hover-bg: #065f56;
+    --bs-btn-hover-border-color: #065f56;
+}
+.btn-outline-primary { --bs-btn-hover-color: var(--sga-navy); }
+a:focus-visible, button:focus-visible {
+    outline: 2px solid var(--sga-primary-hover);
+    outline-offset: 2px;
+}
+.sga-main {
+    min-width: 0;
+    padding-block: 1.5rem 3rem;
+    overflow-wrap: anywhere;
+}
+
+.sga-skip-link {
+    position: fixed;
+    top: .5rem;
+    left: .5rem;
+    z-index: 1100;
+    transform: translateY(-150%);
+    background: var(--sga-navy);
+    color: white;
+    padding: .5rem 1rem;
+}
+.sga-skip-link:focus { transform: none; color: white; }
+
+.sga-navbar > .container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .5rem 1rem;
+}
+.sga-navbar .navbar-brand {
+    min-width: 0;
+    margin: 0;
+    white-space: normal;
+}
+.sga-navbar .sga-brand-mark { flex: 0 0 34px; }
+.sga-navbar .navbar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.sga-navbar .sga-menu {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: .25rem;
+}
+.sga-navbar .sga-account {
+    grid-column: 2;
+    grid-row: 1;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: .25rem .5rem;
+}
+.sga-navbar .sga-guest-actions {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: flex-end;
+}
+.sga-navbar .sga-account-name {
+    min-width: 0;
+    text-align: right;
+}
+.sga-account-label {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sga-navbar .nav-link[aria-current="page"] {
+    background: var(--sga-primary-soft);
+    color: var(--sga-primary-hover);
+    font-weight: 600;
+}
+.sga-navbar .nav-link { padding-inline: .65rem; }
+.sga-account > .nav-link { flex: 0 0 auto; }
+
+.table-responsive { max-width: 100%; }
+.table-responsive:focus-visible {
+    outline: 2px solid var(--sga-primary-hover);
+    outline-offset: -2px;
+}
+.card, .card-body, .row > *, .form-select, .form-control { min-width: 0; }
+.table td { overflow-wrap: anywhere; }
+.sga-main .btn { white-space: normal; overflow-wrap: anywhere; }
+.sga-auth-panel { max-width: 32rem; margin-inline: auto; }
+.sga-auth-panel .card-body { padding: clamp(1rem, 4vw, 2rem); }
+[hidden] { display: none !important; }
+
+@media (min-width: 1200px) {
+    .sga-navbar > .container { max-width: 1320px; }
+}
+@media (max-width: 575.98px) {
+    .sga-navbar { position: static; }
+    .sga-navbar .navbar-brand { font-size: 1rem; }
+    .sga-navbar .nav-link { font-size: .875rem; }
+    .sga-account-name { font-size: .75rem; }
+    .sga-main { padding-top: 1rem; }
+    .table > thead th, .table > tbody td { padding-inline: .6rem; }
+    .sga-hero { padding-block: 1.5rem; }
+    .sga-greeting { padding: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .badge-live::before { animation: none; }
+}
+/* Fim da Sprint 4. */

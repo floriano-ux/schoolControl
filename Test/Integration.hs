@@ -1,3 +1,4 @@
+-- Início da Sprint 5 — testes de integração com PostgreSQL.
 module Main where
 
 -- Testes de integração (Sprint 5): exercitam o domínio, a segurança e o

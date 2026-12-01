@@ -35,7 +35,7 @@
                         mtl       # Reader para configuração (Application.Security)
                         crypton   # bcrypt + AES-256-GCM
                         memory    # ByteArray / codificação Base64
-                        # ihp-mail           # Email support: https://ihp.digitallyinduced.com/Guide/mail.html
+                        ihp-mail  # envio de e-mail (recuperação de senha), via SMTP do Mailtrap
                         # ihp-datasync       # Real-time DataSync
                         # ihp-job-dashboard  # Job dashboard UI
                         # ihp-typed-sql      # Type-safe SQL queries

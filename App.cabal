@@ -32,6 +32,7 @@ executable App
     mtl,
     crypton,
     memory,
+    ihp-mail,
     hspec,
     ihp-hspec
   hs-source-dirs:      .

@@ -1,3 +1,4 @@
+-- Início da Sprint 0 — ponto de entrada e estrutura do IHP.
 module Main where
 import IHP.Prelude
 
@@ -15,3 +16,4 @@ instance FrontController RootApplication where
 
 main :: IO ()
 main = IHP.Server.run config
+-- Fim da Sprint 0.

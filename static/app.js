@@ -12,11 +12,11 @@ function espelharFlashNoConsole() {
             return;
         }
         if (elemento.classList.contains('alert-danger')) {
-            console.error('[SGA-Func] ' + mensagem);
+            console.error('[School Control] ' + mensagem);
         } else if (elemento.classList.contains('alert-warning')) {
-            console.warn('[SGA-Func] ' + mensagem);
+            console.warn('[School Control] ' + mensagem);
         } else {
-            console.info('[SGA-Func] ' + mensagem);
+            console.info('[School Control] ' + mensagem);
         }
     });
 }

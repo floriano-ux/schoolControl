@@ -1,3 +1,4 @@
+-- Início da Sprint 3 — validação, hash e criptografia.
 module Application.Security
     ( 
       AuthConfig (..)
@@ -14,10 +15,12 @@ module Application.Security
     , decifrarCampo
     , cifrarOpcional
     , decifrarOpcional
+    , gerarTokenRecuperacao
+    , hashDoToken
     ) where
 
 import IHP.Prelude
-import Data.Char (isDigit, isLetter)
+import Data.Char (isDigit, isLetter, isUpper)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TE
 import qualified Data.ByteString as BS
@@ -35,7 +38,8 @@ import "crypton" Crypto.Cipher.Types
     )
 import "crypton" Crypto.Error (throwCryptoError, maybeCryptoError)
 import "crypton" Crypto.Random (getRandomBytes)
-import Data.ByteArray.Encoding (convertToBase, convertFromBase, Base (Base64))
+import "crypton" Crypto.Hash (hashWith, SHA256 (SHA256))
+import Data.ByteArray.Encoding (convertToBase, convertFromBase, Base (Base64, Base64URLUnpadded, Base16))
 
 
 -- ---------------------------------------------------------------------------
@@ -79,6 +83,7 @@ data ErroSenha
     = SenhaMuitoCurta Int
     | SenhaSemNumero
     | SenhaSemLetra
+    | SenhaSemMaiuscula
     deriving (Eq, Show)
 
 mensagemDaSenha :: ErroSenha -> Text
@@ -86,6 +91,7 @@ mensagemDaSenha erro = case erro of
     SenhaMuitoCurta minimo -> "A senha precisa ter pelo menos " <> tshow minimo <> " caracteres"
     SenhaSemNumero         -> "A senha precisa conter pelo menos um número"
     SenhaSemLetra          -> "A senha precisa conter pelo menos uma letra"
+    SenhaSemMaiuscula      -> "A senha precisa conter pelo menos uma letra maiúscula"
 
 tamanhoMinimoSenha :: Reader AuthConfig Int
 tamanhoMinimoSenha = asks (.minPasswordLength)
@@ -97,6 +103,7 @@ validarForcaSenha senha = do
         | Text.length senha < minimo    -> Left (SenhaMuitoCurta minimo)
         | not (Text.any isDigit senha)  -> Left SenhaSemNumero
         | not (Text.any isLetter senha) -> Left SenhaSemLetra
+        | not (Text.any isUpper senha)  -> Left SenhaSemMaiuscula
         | otherwise                     -> Right ()
 
 -- Executa o Reader com a config dada
@@ -161,3 +168,23 @@ cifrarOpcional config texto
 -- Decifra um campo opcional já armazenado (Nothing permanece Nothing).
 decifrarOpcional :: AuthConfig -> Maybe Text -> Maybe Text
 decifrarOpcional config = (>>= decifrarCampo config)
+
+
+-- ---------------------------------------------------------------------------
+-- Tokens de recuperação de senha
+-- ---------------------------------------------------------------------------
+
+-- Token de uso único que vai no link de recuperação: 32 bytes aleatórios
+-- (256 bits) em Base64 sem padding e seguro para URL. Aleatoriedade -> IO.
+gerarTokenRecuperacao :: IO Text
+gerarTokenRecuperacao = do
+    bytes <- getRandomBytes 32 :: IO ByteString
+    pure (TE.decodeUtf8 (convertToBase Base64URLUnpadded bytes))
+
+-- O banco guarda só o SHA-256 (hex) do token: quem lê o banco não consegue
+-- montar um link válido. Não precisa de salt/bcrypt porque o token já tem
+-- 256 bits de entropia. Função pura.
+hashDoToken :: Text -> Text
+hashDoToken token =
+    TE.decodeUtf8 (convertToBase Base16 (hashWith SHA256 (TE.encodeUtf8 token)))
+-- Fim da Sprint 3.
