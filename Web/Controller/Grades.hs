@@ -1,3 +1,4 @@
+-- Início da Sprint 2 — CRUD e validações de notas.
 module Web.Controller.Grades where
 
 import Web.Controller.Prelude
@@ -129,3 +130,4 @@ validarUmaNotaPorMatricula grade = do
         Just outra | outra.id /= grade.id ->
             grade |> attachFailure #enrollmentId "Esta matrícula já tem notas lançadas. Edite o lançamento existente."
         _ -> grade
+-- Fim da Sprint 2.

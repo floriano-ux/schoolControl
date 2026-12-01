@@ -1,3 +1,4 @@
+-- Início da Sprint 4 — estrutura das telas e navegação.
 module Web.View.Layout (defaultLayout, Html) where
 
 import IHP.ViewPrelude
@@ -21,11 +22,12 @@ defaultLayout inner = [hsx|
         <title>{pageTitleOrDefault nomeDoSistema}</title>
     </head>
     <body>
+        <a class="sga-skip-link" href="#conteudo">Pular para o conteúdo</a>
         {navbar}
-        <div class="container mt-4">
+        <main class="container sga-main" id="conteudo" tabindex="-1">
             {renderFlashMessages}
             {inner}
-        </div>
+        </main>
     </body>
 </html>
 |]
@@ -33,13 +35,13 @@ defaultLayout inner = [hsx|
 -- O menu mostra só as áreas que o papel do usuário logado pode visualizar.
 navbar :: Html
 navbar = [hsx|
-    <nav class="navbar navbar-expand sga-navbar">
+    <nav class="navbar sga-navbar" aria-label="Navegação principal">
         <div class="container">
             <a class="navbar-brand" href="/">
                 <span class="sga-brand-mark">SC</span>
                 <span>{nomeDoSistema}</span>
             </a>
-            <div class="navbar-nav me-auto">
+            <div class="navbar-nav sga-menu" hidden={null recursos}>
                 {forEach recursos (linkDoMenu papel)}
             </div>
             {usuarioLogado}
@@ -52,21 +54,22 @@ navbar = [hsx|
 
         usuarioLogado = case currentUserOrNothing @User of
             Just usuario -> [hsx|
-                <div class="navbar-nav align-items-center">
-                    <span class="navbar-text me-3">
-                        {usuario.name} <span class="badge bg-secondary">{nomeDoPapel usuario.userRole}</span>
+                <div class="navbar-nav sga-account">
+                    <span class="navbar-text sga-account-name">
+                        <span class="sga-account-label" title={usuario.name}>{usuario.name}</span><span class="badge bg-secondary">{nomeDoPapel usuario.userRole}</span>
                     </span>
                     <a class="nav-link js-delete js-delete-no-confirm" href={DeleteSessionAction}>Sair</a>
                 </div>
             |]
             Nothing -> [hsx|
-                <div class="navbar-nav">
+                <div class="navbar-nav sga-guest-actions">
                     <a class="nav-link" href={NewSessionAction}>Entrar</a>
+                    <a class="nav-link" href={NewRegistrationAction}>Criar conta</a>
                 </div>
             |]
 
 linkDoMenu :: UserRole -> Recurso -> Html
-linkDoMenu papel recurso = [hsx|<a class="nav-link" href={destino}>{nomeDoRecurso papel recurso}</a>|]
+linkDoMenu papel recurso = [hsx|<a class="nav-link" aria-current={(if isActivePath destino then "page" else "false") :: Text} href={destino}>{nomeDoRecurso papel recurso}</a>|]
     where
         destino :: Text
         destino = case recurso of
@@ -125,3 +128,4 @@ metaTags = [hsx|
     <meta property="og:description" content="TODO"/>
     {autoRefreshMeta}
 |]
+-- Fim da Sprint 4.

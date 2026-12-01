@@ -1,3 +1,4 @@
+-- Início da Sprint 2 — consultas e agregações funcionais.
 module Application.Domain.Relatorios
     ( boletim
     , boletimDoAluno
@@ -193,3 +194,4 @@ taxaAprovacao linhas =
 
 percentualAprovados :: [(Text, Double, Situacao)] -> Maybe Double
 percentualAprovados = taxaAprovacao
+-- Fim da Sprint 2.

@@ -1,2 +1,4 @@
 #!/usr/bin/env bash
+# Início da Sprint 0 — inicialização do ambiente de desenvolvimento.
 devenv up
+# Fim da Sprint 0.

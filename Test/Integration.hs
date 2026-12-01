@@ -1,3 +1,4 @@
+-- Início da Sprint 5 — testes de integração com PostgreSQL.
 module Main where
 
 import Test.Hspec
@@ -19,3 +20,4 @@ main = do
             describe "Database" do
                 it "can execute a query" do
                     sqlExecDiscardResult "SELECT 1" ()
+-- Fim da Sprint 5.

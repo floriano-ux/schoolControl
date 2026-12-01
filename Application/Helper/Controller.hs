@@ -53,6 +53,7 @@ exigirPermissao operacao recurso = case currentUserOrNothing @User of
             earlyReturn (redirectToPath "/")
 
 -- ---------------------------------------------------------------------------
+-- Início da Sprint 5 — tratamento de falhas e logs.
 -- Tratamento de erros e logs dos fluxos de autenticação
 -- ---------------------------------------------------------------------------
 
@@ -85,6 +86,7 @@ logAuthError mensagem = escreverLog "ERROR" ("[auth] " <> mensagem)
 -- Escreve uma linha no log do servidor (stderr), que o IHP exibe no terminal.
 escreverLog :: Text -> Text -> IO ()
 escreverLog nivel mensagem = Text.IO.hPutStrLn stderr ("[" <> nivel <> "] " <> mensagem)
+-- Fim da Sprint 5.
 
 -- Opções do select de aluno no lançamento de notas: "Aluno (status)".
 opcoesDeAluno :: [MatriculaDetalhada] -> [OpcaoMatricula]

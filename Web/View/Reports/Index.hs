@@ -1,3 +1,4 @@
+-- Início da Sprint 4 — apresentação do painel e dos relatórios.
 module Web.View.Reports.Index where
 import Web.View.Prelude
 
@@ -24,11 +25,11 @@ instance View IndexView where
             <div>
                 <h1 class="h2 mb-1">Dashboard</h1>
                 <p class="text-muted mb-0">
-                    Acompanhamento acadêmico com médias, ranking e filtros dinâmicos calculados puramente em Haskell.
+                    Acompanhe o desempenho dos estudantes por curso, disciplina e situação da matrícula.
                 </p>
             </div>
             <div class="sga-page-actions">
-                <span class="badge badge-live" title="Atualização automática em tempo real via IHP AutoRefresh">
+                <span class="badge badge-live" title="Os indicadores são atualizados automaticamente">
                     Tempo real
                 </span>
             </div>
@@ -114,10 +115,12 @@ instance View IndexView where
             <div class="col-lg-6">
                 <div class="card h-100">
                     <div class="card-header">Média final por curso</div>
-                    <table class="table mb-0">
-                        <thead><tr><th>Curso</th><th class="text-end">Média (NF)</th></tr></thead>
-                        <tbody>{forEach medias renderMedia}</tbody>
-                    </table>
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Tabela do relatório">
+    <table class="table mb-0">
+                            <thead><tr><th>Curso</th><th class="text-end">Média (NF)</th></tr></thead>
+                            <tbody>{forEach medias renderMedia}</tbody>
+                        </table>
+                    </div>
                     <div class="card-footer text-muted small">Carga horária total dos cursos: {cargaTotal} h</div>
                 </div>
             </div>
@@ -125,29 +128,35 @@ instance View IndexView where
             <div class="col-lg-6">
                 <div class="card h-100">
                     <div class="card-header">Média final por disciplina</div>
-                    <table class="table mb-0">
-                        <thead><tr><th>Disciplina</th><th class="text-end">Média (NF)</th></tr></thead>
-                        <tbody>{forEach mediasDisciplina renderMedia}</tbody>
-                    </table>
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Tabela do relatório">
+    <table class="table mb-0">
+                            <thead><tr><th>Disciplina</th><th class="text-end">Média (NF)</th></tr></thead>
+                            <tbody>{forEach mediasDisciplina renderMedia}</tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
             <div class="col-lg-6">
                 <div class="card h-100">
                     <div class="card-header">Matrículas ativas por curso</div>
-                    <table class="table mb-0">
-                        <thead><tr><th>Curso</th><th class="text-end">Ativas</th></tr></thead>
-                        <tbody>{forEach ativas renderAtivas}</tbody>
-                    </table>
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Tabela do relatório">
+    <table class="table mb-0">
+                            <thead><tr><th>Curso</th><th class="text-end">Ativas</th></tr></thead>
+                            <tbody>{forEach ativas renderAtivas}</tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
             <div class="col-lg-6">
                 <div class="card h-100">
                     <div class="card-header">Situação dos alunos (boletim)</div>
-                    <table class="table mb-0">
-                        <tbody>{forEach situacoes renderSituacao}</tbody>
-                    </table>
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Tabela do relatório">
+    <table class="table mb-0">
+                            <tbody>{forEach situacoes renderSituacao}</tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -221,10 +230,12 @@ rankingCard ranking = [hsx|
     <div class="col-lg-6">
         <div class="card h-100">
             <div class="card-header">Ranking geral dos alunos</div>
-            <table class="table mb-0">
-                <thead><tr><th>#</th><th>Aluno</th><th class="text-end">Média geral</th></tr></thead>
-                <tbody>{forEach ranking renderPosicao}</tbody>
-            </table>
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Tabela do relatório">
+    <table class="table mb-0">
+                    <thead><tr><th>#</th><th>Aluno</th><th class="text-end">Média geral</th></tr></thead>
+                    <tbody>{forEach ranking renderPosicao}</tbody>
+                </table>
+            </div>
         </div>
     </div>
 |]
@@ -253,3 +264,4 @@ alunosCard alunosNoCurso = [hsx|
         listaDeNomes :: [Text] -> Text
         listaDeNomes [] = "Nenhum aluno matriculado"
         listaDeNomes nomes = intercalate ", " nomes
+-- Fim da Sprint 4.

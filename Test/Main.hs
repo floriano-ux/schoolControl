@@ -391,6 +391,9 @@ specs = do
         it "acumula todos os erros de uma vez, na ordem das regras" do
             validarCadastro (valido { nomeCadastro = "  ", emailCadastro = "x", confirmacaoCadastro = "outra" })
                 `shouldBe` Left [NomeObrigatorio, EmailInvalidoCadastro, SenhasNaoConferem]
+        it "rejeita espaços internos e partes vazias no domínio do e-mail" do
+            forEach ["ana @escola.br", "ana@escola.", "ana@.br", "ana@escola..br"] \email ->
+                validarCadastro (valido { emailCadastro = email }) `shouldBe` Left [EmailInvalidoCadastro]
         it "reporta só a senha quando o resto está certo" do
             validarCadastro (valido { confirmacaoCadastro = "diferente" })
                 `shouldBe` Left [SenhasNaoConferem]

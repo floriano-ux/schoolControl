@@ -15,7 +15,7 @@ instance View IndexView where
             AVn = 70% PE + 30% AVf · NF = ((AV1 + AV2) / 2 + AV3) / 2 · aprovado com NF ≥ 5,0
         </p>
         <div class="card">
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Notas">
                 <table class="table table-hover align-middle">
                     <thead>
                         <tr>

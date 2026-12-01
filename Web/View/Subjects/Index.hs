@@ -13,7 +13,7 @@ instance View IndexView where
 
         {cabecalhoPagina "Disciplinas" (when (pode Gerenciar Disciplinas) novaDisciplina)}
         <div class="card">
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Disciplinas">
                 <table class="table table-hover">
                     <thead>
                         <tr>

@@ -9,7 +9,7 @@ instance View IndexView where
 
         {cabecalhoPagina "Cursos" (when (pode Gerenciar Cursos) novoCurso)}
         <div class="card">
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Cursos">
                 <table class="table table-hover">
                     <thead>
                         <tr>

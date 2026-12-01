@@ -2,6 +2,7 @@ module Web.Controller.Sessions where
 
 import Web.Controller.Prelude
 import Web.View.Sessions.New
+import qualified Data.Text as Text
 import qualified IHP.AuthSupport.Controller.Sessions as Sessions
 import qualified IHP.AuthSupport.Lockable as Lockable
 
@@ -12,7 +13,7 @@ instance Controller SessionsController where
     -- volta para a página que o usuário tentou abrir), mas com mensagens em português,
     -- logs no servidor e tratamento amigável de falhas técnicas (ex.: banco fora do ar).
     action CreateSessionAction = do
-        let email = param @Text "email"
+        let email = Text.strip (param @Text "email")
         let credenciaisInvalidas = do
                 logAuthWarn ("credenciais inválidas no login de " <> email)
                 setErrorMessage "E-mail ou senha incorretos."

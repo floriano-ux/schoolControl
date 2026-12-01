@@ -1,3 +1,4 @@
+-- Início da Sprint 1 — modelagem e funções puras de notas.
 module Application.Domain.Notas
     ( Pesos (..)
     , Situacao (..)
@@ -143,3 +144,4 @@ nomeDaSituacao situacao = case situacao of
     Reprovado     -> "Reprovado"
     AguardandoAV3 -> "Aguardando AV3"
     Trancado      -> "Trancado"
+-- Fim da Sprint 1.

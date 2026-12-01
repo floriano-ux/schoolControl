@@ -12,6 +12,7 @@ module Application.Domain.Validacao
 import IHP.Prelude
 import Generated.Types
 import qualified Data.Text as Text
+import Data.Char (isSpace)
 
 data ErroValidacao
     = CampoVazio Text
@@ -60,7 +61,11 @@ validarGrade grade = lefts
 -- Um e-mail precisa de exatamente um "@", com algo antes e um domínio com ponto depois.
 emailValido :: Text -> Bool
 emailValido email = case Text.splitOn "@" email of
-    [usuario, dominio] -> not (Text.null usuario) && "." `Text.isInfixOf` dominio
+    [usuario, dominio] ->
+        not (Text.null usuario) && not (Text.any isSpace email)
+        && case Text.splitOn "." dominio of
+            primeiro : segundo : outros -> all (not . Text.null) (primeiro : segundo : outros)
+            _ -> False
     _                  -> False
 
 mensagemDeErro :: ErroValidacao -> Text

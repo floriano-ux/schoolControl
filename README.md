@@ -106,6 +106,19 @@ Para proporcionar reatividade em tempo real sem a necessidade de reescrever o fr
 * **WebSocket e Diff de DOM:** Quando ocorrem mutações no banco de dados (por exemplo, lançamento de notas, criação ou trancamento de matrículas), o servidor IHP reexecuta a action, recomputa as métricas no domínio funcional e despacha o diff HTML via WebSocket.
 * **Atualização transparente no navegador:** O `ihp-auto-refresh.js` integrado com `morphdom` aplica a atualização cirurgicamente nos nós alterados do DOM sem recarregar a página e sem necessidade de código JavaScript manual.
 
+## Mapa das sprints no código
+
+Procure pelos comentários `Início da Sprint` e `Fim da Sprint`. Eles marcam os blocos de referência, pois as sprints seguintes também evoluem código das anteriores.
+
+| Sprint | Onde encontrar os blocos principais |
+| --- | --- |
+| 0 · Ambiente e estrutura | [Inicialização](start) e [entrada do IHP](Main.hs) |
+| 1 · Modelagem funcional | [Tipos, médias e composição das notas](Application/Domain/Notas.hs) |
+| 2 · CRUD e validações | [Cursos](Web/Controller/Courses.hs), [notas](Web/Controller/Grades.hs) e [consultas funcionais](Application/Domain/Relatorios.hs) |
+| 3 · Segurança e fluxo de cadastro | [Política de senha, hash e criptografia](Application/Security.hs) e [cadastro público](Web/Controller/Registrations.hs) |
+| 4 · Interface e relatórios | [Layout](Web/View/Layout.hs), [estilos responsivos](static/app.css) e [dashboard](Web/View/Reports/Index.hs) |
+| 5 · Qualidade e recuperação | [Tratamento de falhas](Application/Helper/Controller.hs) e [integração](Test/Integration.hs). O trabalho separado de testes de carga está na branch `feat/sprint5`. |
+
 ## Equipe
 
 * João Pedro de Almeida Floriano - 2420377

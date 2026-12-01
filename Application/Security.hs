@@ -1,3 +1,4 @@
+-- Início da Sprint 3 — validação, hash e criptografia.
 module Application.Security
     ( 
       AuthConfig (..)
@@ -182,3 +183,4 @@ gerarTokenRecuperacao = do
 hashDoToken :: Text -> Text
 hashDoToken token =
     TE.decodeUtf8 (convertToBase Base16 (hashWith SHA256 (TE.encodeUtf8 token)))
+-- Fim da Sprint 3.

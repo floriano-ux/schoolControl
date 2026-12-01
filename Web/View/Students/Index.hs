@@ -31,7 +31,7 @@ instance View IndexView where
             </div>
         </div>
         <div class="card">
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Estudantes">
                 <table class="table table-hover">
                     <thead>
                         <tr>
