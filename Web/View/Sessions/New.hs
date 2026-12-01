@@ -33,6 +33,7 @@ renderForm user = [hsx|
         <div class="mb-3">
             <label class="form-label" for="password">Senha</label>
             <input id="password" name="password" type="password" class="form-control" required="required"/>
+            <div class="text-end mt-1"><a href={NewPasswordResetAction} class="small">Esqueci minha senha</a></div>
         </div>
         <button type="submit" class="btn btn-primary w-100">Entrar</button>
     </form>

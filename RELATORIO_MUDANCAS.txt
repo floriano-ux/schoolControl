@@ -328,6 +328,27 @@ Modelo de dados atual:
     estiver em uso, o sistema sugere o próximo livre (ex.: ana1@...).
   - A conta é criada sempre com papel Aluno, e o usuário já entra logado.
 
+5.6.1 Recuperação de senha (/EsqueciSenha)
+  - Na tela de login há o link "Esqueci minha senha". O usuário informa o
+    e-mail e a tela responde sempre a mesma mensagem, exista a conta ou não,
+    para não revelar quais e-mails estão cadastrados.
+  - Se a conta existe, é gerado um token aleatório de 256 bits. O banco guarda
+    só o hash SHA-256 dele (users.password_reset_token_hash) e a validade de
+    1 hora (users.password_reset_expires_at). Um novo pedido substitui o link
+    anterior.
+  - O link /RedefinirSenha?token=... abre a tela de nova senha só se o token
+    existir e estiver no prazo. A nova senha segue a mesma política (5.5) e
+    precisa ser igual à confirmação.
+  - Ao salvar, o token é apagado (o link é de uso único) e a conta é
+    desbloqueada (failed_login_attempts = 0, locked_at = NULL). O usuário
+    volta para o login e entra com a nova senha.
+  - O link é enviado por e-mail. Em desenvolvimento, os e-mails são
+    capturados pelo sandbox do Mailtrap (detalhes na seção 14).
+  - As regras ficam no caso de uso Application/UseCase/RecuperarSenha.hs,
+    com portas (banco, relógio, gerador de token, envio do link), e são
+    testadas com portas falsas em State. Migração:
+    1795720997-recuperacao-de-senha.sql.
+
 5.7 Permissões (G = gerenciar, V = só visualizar, - = sem acesso)
   Recurso      | Admin | Professor | Aluno
   -------------+-------+-----------+------
@@ -535,3 +556,198 @@ Modelo de dados atual:
     "coordenador" é rejeitado.
   - README: a lista de papéis e de usuários de teste foi atualizada.
   - Testes: 100 exemplos, 0 falhas.
+
+
+==========================================================================
+14. RECUPERAÇÃO DE SENHA COM ENVIO DE E-MAIL (sétima rodada)
+==========================================================================
+
+14.1 Visão geral
+  - Na tela de login há o link "Esqueci minha senha" (/EsqueciSenha). O
+    usuário informa o e-mail e recebe uma mensagem com um link para criar uma
+    nova senha. As regras do fluxo estão na seção 5.6.1.
+  - Rotas novas (PasswordResetsController, aberto a visitantes):
+      GET  /EsqueciSenha              formulário do e-mail
+      POST /SolicitarRecuperacao      gera o token e envia o e-mail
+      GET  /RedefinirSenha?token=...  formulário da nova senha (link do e-mail)
+      POST /SalvarNovaSenha           confere o token e grava a nova senha
+
+14.2 Banco de dados
+  - Migração Application/Migration/1795720997-recuperacao-de-senha.sql, que
+    acrescenta em users:
+      password_reset_token_hash TEXT        hash SHA-256 (hex) do token
+      password_reset_expires_at TIMESTAMPTZ validade do token
+    e o índice único users_password_reset_token_hash_index.
+  - Só o hash do token fica no banco. Quem lê o banco não consegue montar
+    um link válido.
+  - Observação: o parser do Schema.sql do IHP não aceita comentário dentro
+    do CREATE TABLE. Por isso o comentário das colunas novas fica antes da
+    tabela users.
+
+14.3 Código
+  - Application/Security.hs:
+      gerarTokenRecuperacao (IO): 32 bytes aleatórios (256 bits), em Base64
+        sem padding e seguro para URL (43 caracteres).
+      hashDoToken (pura): SHA-256 em hexadecimal. Não precisa de bcrypt
+        porque o token já tem 256 bits de entropia.
+  - Application/UseCase/RecuperarSenha.hs: o caso de uso, no mesmo estilo
+    do CadastrarAluno. Os efeitos entram como portas (records de funções):
+      PortasSolicitacao: buscarPorEmail, gerarToken, agora, salvarToken,
+        enviarLink.
+      PortasRedefinicao: buscarPorHashDoToken, agora, gerarHash,
+        salvarSenha.
+    Funções: solicitarRecuperacao, conferirToken, redefinirSenha e as regras
+    puras validadeDoToken (1 hora), expiracaoDoToken e tokenAindaValido.
+    Erros: TokenInvalidoOuExpirado, SenhasDiferentes, SenhaFraca ErroSenha.
+  - Web/Controller/PasswordResets.hs: liga as portas ao banco, ao relógio e
+    ao envio do e-mail. Ao salvar a senha, apaga o token (uso único) e
+    desbloqueia a conta (failed_login_attempts = 0, locked_at = NULL).
+  - Web/View/PasswordResets/New.hs e Edit.hs: as duas telas.
+  - Web/View/Sessions/New.hs: link "Esqueci minha senha" no login.
+  - Web/Mail/PasswordResets/RecuperarSenha.hs: o e-mail (ver 14.4).
+  - Application/Helper/Controller.hs: novo logAuthError.
+
+14.4 Envio de e-mail (ihp-mail)
+  - No IHP 1.6 o envio de e-mail é um pacote à parte. Ele foi habilitado em
+    dois lugares:
+      flake.nix: linha "ihp-mail" em haskellPackages (estava comentada).
+      App.cabal: "ihp-mail" em build-depends.
+    Depois disso o ambiente Nix precisa ser reconstruído. Na primeira vez, o
+    direnv compila o ihp-mail e as dependências (mime-mail, smtp-mail).
+  - O e-mail é o tipo RecuperarSenhaMail { user, link }, com uma instância
+    de BuildMail:
+      assunto:      "Recuperação de senha — School Control"
+      destinatário: nome e e-mail do usuário
+      remetente:    "School Control" <MAIL_FROM>
+      corpo:        versão HTML (com botão/link) e versão em texto puro,
+                    com o link, o aviso de validade (1 hora, uso único) e
+                    "se não foi você, ignore este e-mail".
+  - Config/Config.hs lê o servidor SMTP das variáveis de ambiente e o
+    registra com "option SMTP { host, port, credentials, encryption }":
+      SMTP_HOST        servidor (sem ele, nenhum servidor é configurado)
+      SMTP_PORT        porta (padrão 2525)
+      SMTP_ENCRYPTION  Unencrypted, TLS ou STARTTLS (padrão STARTTLS)
+      SMTP_USER        usuário (opcional)
+      SMTP_PASSWORD    senha (opcional; só usa login se os dois existirem)
+      MAIL_FROM        remetente (padrão nao-responda@schoolcontrol.dev),
+                       guardado como RemetenteEmail (Web/Types.hs) e lido no
+                       e-mail com getAppConfig.
+  - A porta enviarLinkDeRecuperacao chama sendMail. Se o envio falhar
+    (servidor fora do ar, credencial errada etc.), o erro vai para o log como
+    "[ERROR] [auth] falha ao enviar o e-mail de recuperação para ...", mas
+    a resposta da tela continua a mesma. Se a tela mostrasse o erro, ele só
+    apareceria para e-mails cadastrados e revelaria quais existem.
+  - O link nunca é escrito pelo nosso código no log, porque dá acesso à
+    conta. A versão anterior (que só mostrava o link no log) foi removida.
+
+14.5 Mailtrap (captura dos e-mails em desenvolvimento)
+  - Em vez do Mailhog (que roda localmente), usamos o sandbox SMTP do
+    Mailtrap (produto "Email Testing"). Ele funciona como um servidor SMTP
+    de verdade, mas não entrega nada a ninguém: toda mensagem enviada fica
+    numa inbox de teste no site do Mailtrap, onde dá para ver o HTML, o
+    texto, os cabeçalhos e a análise de spam. Assim nenhum e-mail de
+    desenvolvimento chega por engano a um aluno.
+  - Dados do sandbox, já colocados como padrão no .envrc:
+      SMTP_HOST=sandbox.smtp.mailtrap.io
+      SMTP_PORT=2525          (o Mailtrap também aceita 25, 465 e 587)
+      SMTP_ENCRYPTION=STARTTLS
+      MAIL_FROM=nao-responda@schoolcontrol.dev
+    O .envrc usa a forma ${VAR:-padrão}, então um valor posto no .env tem
+    prioridade sobre esses padrões.
+  - Usuário e senha da inbox NÃO vão para o git. Ficam no arquivo .env (que
+    já está no .gitignore e é carregado pelo .envrc). O modelo é o
+    .env.example.
+  - Passo a passo para cada integrante da equipe:
+      1. Criar uma conta grátis em https://mailtrap.io.
+      2. Abrir Email Testing -> Inboxes -> (a inbox) -> Integration -> SMTP.
+         Copiar o Username e o Password.
+      3. Na raiz do projeto: "cp .env.example .env" e preencher SMTP_USER e
+         SMTP_PASSWORD no .env.
+      4. Rodar "direnv allow" (o .envrc mudou e o direnv bloqueia até ser
+         aprovado) e esperar o ambiente recarregar.
+      5. "devenv up", abrir http://localhost:8000/EsqueciSenha e pedir o link
+         para uma conta de teste (ex.: aluno@schoolcontrol.dev).
+      6. O e-mail aparece na inbox do Mailtrap. O link aponta para
+         http://localhost:8000 e pode ser aberto no navegador.
+  - Cuidado com as credenciais: o Sandbox usa o Username e o Password da
+    inbox (Email Testing -> Inboxes -> Integration -> SMTP). O token de API
+    (Settings -> API Tokens) serve só para o envio real e é recusado pelo
+    Sandbox com "authentication failed".
+  - Limite do plano grátis: o Sandbox recusa e-mails enviados em sequência
+    rápida, com o erro "this server cannot accept any data". A aplicação só
+    registra o erro no log; basta pedir de novo alguns segundos depois.
+  - Teste feito com o Sandbox: pedidos de recuperação para
+    aluno@schoolcontrol.dev, professor@schoolcontrol.dev e um e-mail
+    inventado (fulano.inexistente@exemplo-falso.com.br) foram aceitos pelo
+    Mailtrap e ficaram na inbox de teste, sem serem entregues a ninguém.
+  - Envio real (Mailtrap Email Sending): em vez do sandbox, o .env pode
+    apontar para o envio de verdade do Mailtrap, e o e-mail chega na caixa de
+    entrada do destinatário. Não muda nada no código, só as variáveis:
+      SMTP_HOST=live.smtp.mailtrap.io
+      SMTP_PORT=587
+      SMTP_ENCRYPTION=STARTTLS
+      SMTP_USER=api
+      SMTP_PASSWORD=token de API (Settings -> API Tokens), sem < >
+      MAIL_FROM=hello@demomailtrap.co
+    O domínio de demonstração demomailtrap.co só entrega para o e-mail dono
+    da conta do Mailtrap. Para mandar a qualquer aluno, é preciso verificar
+    um domínio próprio (registros SPF, DKIM e DMARC). Os envios aparecem em
+    https://mailtrap.io/sending/email_logs.
+    Observação: o exemplo que o Mailtrap mostra é para Java (SDK
+    mailtrap-java). Ele não se aplica a este projeto Haskell; aqui o
+    equivalente é o SMTP acima, usado pelo ihp-mail.
+    Teste feito: com o .env configurado assim, foi criada uma conta com o
+    e-mail da conta do Mailtrap e pedida a recuperação de senha. O Mailtrap
+    aceitou a mensagem (log "[auth] e-mail de recuperação de senha enviado
+    para ...", sem erro).
+  - Produção: trocar as variáveis pelas de um serviço de envio real (por
+    exemplo, o Email Sending do próprio Mailtrap, SendGrid ou SES) e
+    configurar IHP_BASEURL com o domínio do sistema, senão o link do e-mail
+    sai como localhost.
+
+14.6 Testes (Test/Main.hs)
+  - hashDoToken: determinístico, em hex e conferido com o SHA-256 conhecido
+    de "abc".
+  - gerarTokenRecuperacao: 43 caracteres, só caracteres seguros para URL e
+    tokens diferentes a cada chamada.
+  - tokenAindaValido: vale até 1 hora, depois expira. Sem data, não vale.
+  - solicitarRecuperacao com portas falsas em State: salva só o hash, com
+    validade, e envia o token em texto puro. E-mail sem conta não faz nada.
+  - redefinirSenha: troca a senha com token válido; recusa token
+    desconhecido, vazio ou expirado sem gravar nada; exige confirmação igual
+    e a política de senha. conferirToken só devolve o dono dentro do prazo.
+  Resultado: 111 exemplos, 0 falhas (eram 100).
+
+14.7 Verificação realizada
+  - Compilação completa da aplicação com o ihp-mail.
+  - Migração aplicada sobre o schema anterior num PostgreSQL temporário: o
+    resultado é igual ao Schema.sql novo.
+  - Fluxo pelo HTTP com um servidor SMTP falso local, que grava cada
+    mensagem recebida:
+      - pedido para aluno@schoolcontrol.dev: 1 e-mail recebido, com
+        remetente, destinatário, assunto com acentos, partes HTML e texto e
+        o link correto;
+      - pedido para um e-mail sem conta: nenhum e-mail e a mesma mensagem na
+        tela;
+      - o link do e-mail abre a tela de nova senha, a senha é trocada e o
+        login com a senha nova funciona.
+  - Antes, sem o envio de e-mail, também foram testados: token falso,
+    senha fraca, confirmação diferente, conta bloqueada (fica
+    desbloqueada), reuso do link e link expirado.
+  - Contra o sandbox real do Mailtrap (sandbox.smtp.mailtrap.io:2525): a
+    conexão com STARTTLS funciona (certificado *.smtp.mailtrap.io). Com
+    credenciais propositalmente erradas, o servidor recusou o login
+    ("authentication failed"), o erro foi para o log e a tela mostrou a
+    mensagem neutra de sempre. O envio com credenciais reais não foi testado
+    porque depende da conta Mailtrap de cada integrante.
+
+14.8 Pontos de atenção
+  - Em modo de desenvolvimento, o log de requisições do próprio IHP imprime
+    os parâmetros de cada GET, inclusive o token de /RedefinirSenha?token=...
+    Isso não vem do nosso código. Como o link é de uso único e expira em 1
+    hora, o risco é baixo. As senhas (enviadas por POST) não aparecem.
+  - O envio é feito durante a requisição. Se o servidor SMTP estiver lento,
+    a tela demora a responder. Se isso incomodar, dá para mover o envio para
+    um job do IHP.
+  - Não há limite de pedidos por e-mail. Cada pedido substitui o link
+    anterior, mas várias tentativas geram vários e-mails.

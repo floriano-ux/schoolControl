@@ -8,6 +8,9 @@ import Application.Domain
 import Application.Security
 import Application.Security.GeradorSenha
 import Application.UseCase.CadastrarAluno
+import Application.UseCase.RecuperarSenha
+import Data.Time.Clock (UTCTime (..), addUTCTime)
+import Data.Time.Calendar (fromGregorian)
 import Control.Monad.State (State, runState)
 import qualified Control.Monad.State as State
 import qualified Data.Text as Text
@@ -501,6 +504,89 @@ specs = do
         it "tem mensagens em português para cada erro" do
             map mensagemErroCadastroAluno [NomeVazio, EmailInvalidoAluno, EmailJaCadastrado]
                 `shouldBe` ["Informe o nome do estudante", "Informe um e-mail válido", "Este e-mail já está cadastrado"]
+
+    describe "recuperação de senha (token)" do
+        it "hashDoToken é determinístico, em hex, e não devolve o próprio token" do
+            hashDoToken "abc" `shouldBe` hashDoToken "abc"
+            hashDoToken "abc" `shouldBe` "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            hashDoToken "abc" `shouldNotBe` hashDoToken "abd"
+        it "gerarTokenRecuperacao gera tokens longos, seguros para URL e diferentes" do
+            t1 <- gerarTokenRecuperacao
+            t2 <- gerarTokenRecuperacao
+            Text.length t1 `shouldBe` 43
+            t1 `shouldNotBe` t2
+            Text.all (\c -> c `elem` ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" :: String)) t1 `shouldBe` True
+        it "o token vale por 1 hora" do
+            let comPrazo = ana |> set #passwordResetExpiresAt (Just (expiracaoDoToken instante))
+            tokenAindaValido (addUTCTime 3599 instante) comPrazo `shouldBe` True
+            tokenAindaValido (addUTCTime 3600 instante) comPrazo `shouldBe` False
+            tokenAindaValido instante ana `shouldBe` False
+
+    describe "solicitarRecuperacao (caso de uso com portas falsas em State)" do
+        let executa email = State.execState (solicitarRecuperacao portasSolicitacaoFalsas email) []
+        it "guarda só o hash do token, com validade, e envia o token em texto puro" do
+            executa " ana@unifor.br " `shouldBe`
+                [ "enviado ana@unifor.br Token123"
+                , "salvo ana@unifor.br " <> hashDoToken "Token123" <> " " <> tshow (expiracaoDoToken instante)
+                ]
+        it "não faz nada (nem avisa) quando o e-mail não tem conta" do
+            executa "ninguem@unifor.br" `shouldBe` []
+
+    describe "redefinirSenha (caso de uso com portas falsas em State)" do
+        let dono = ana
+                |> set #email "ana@unifor.br"
+                |> set #passwordResetTokenHash (Just (hashDoToken "Token123"))
+                |> set #passwordResetExpiresAt (Just (expiracaoDoToken instante))
+        let executa minutos dados =
+                runState (redefinirSenha configPadrao (portasRedefinicaoFalsas dono (addUTCTime (minutos * 60) instante)) dados) []
+        it "troca a senha quando o token confere e está no prazo" do
+            let (resultado, gravados) = executa 10 (NovaSenha "Token123" "NovaSenha1" "NovaSenha1")
+            fmap (.passwordHash) resultado `shouldBe` Right "hash:NovaSenha1"
+            gravados `shouldBe` ["hash:NovaSenha1"]
+        it "recusa token desconhecido ou vazio sem gravar nada" do
+            executa 10 (NovaSenha "Outro" "NovaSenha1" "NovaSenha1") `shouldSatisfy` ((== []) . snd)
+            fmap (const ()) (fst (executa 10 (NovaSenha "Outro" "NovaSenha1" "NovaSenha1"))) `shouldBe` Left TokenInvalidoOuExpirado
+            fmap (const ()) (fst (executa 10 (NovaSenha "" "NovaSenha1" "NovaSenha1"))) `shouldBe` Left TokenInvalidoOuExpirado
+        it "recusa token expirado" do
+            let (resultado, gravados) = executa 61 (NovaSenha "Token123" "NovaSenha1" "NovaSenha1")
+            fmap (const ()) resultado `shouldBe` Left TokenInvalidoOuExpirado
+            gravados `shouldBe` []
+        it "exige confirmação igual e respeita a política de senha" do
+            fmap (const ()) (fst (executa 10 (NovaSenha "Token123" "NovaSenha1" "Outra1234"))) `shouldBe` Left SenhasDiferentes
+            fmap (const ()) (fst (executa 10 (NovaSenha "Token123" "novasenha1" "novasenha1"))) `shouldBe` Left (SenhaFraca SenhaSemMaiuscula)
+        it "conferirToken devolve o dono só dentro do prazo" do
+            fmap (.email) (fst (runState (conferirToken (portasRedefinicaoFalsas dono instante) "Token123") [])) `shouldBe` Just "ana@unifor.br"
+            fst (runState (conferirToken (portasRedefinicaoFalsas dono (addUTCTime 7200 instante)) "Token123") []) `shouldSatisfy` isNothing
+        it "tem mensagens em português" do
+            map mensagemErroRedefinicao [TokenInvalidoOuExpirado, SenhasDiferentes, SenhaFraca SenhaSemNumero]
+                `shouldBe` [ "Este link de recuperação é inválido ou expirou. Peça um novo."
+                           , "A senha e a confirmação não conferem"
+                           , "A senha precisa conter pelo menos um número" ]
+
+instante :: UTCTime
+instante = UTCTime (fromGregorian 2026 11 26) 43200
+
+-- O estado registra, em ordem inversa, o que as portas fizeram.
+portasSolicitacaoFalsas :: PortasSolicitacao (State [Text])
+portasSolicitacaoFalsas = PortasSolicitacao
+    { buscarPorEmail = \email -> pure
+        (if email == "ana@unifor.br" then Just (ana |> set #email email) else Nothing)
+    , gerarToken  = pure "Token123"
+    , agora       = pure instante
+    , salvarToken = \user hash expira -> State.modify (("salvo " <> user.email <> " " <> hash <> " " <> tshow expira) :)
+    , enviarLink  = \user token -> State.modify (("enviado " <> user.email <> " " <> token) :)
+    }
+
+portasRedefinicaoFalsas :: User -> UTCTime -> PortasRedefinicao (State [Text])
+portasRedefinicaoFalsas dono momento = PortasRedefinicao
+    { buscarPorHashDoToken = \hash -> pure
+        (if Just hash == dono.passwordResetTokenHash then Just dono else Nothing)
+    , agora       = pure momento
+    , gerarHash   = \senha -> pure ("hash:" <> senha)
+    , salvarSenha = \user hash -> do
+        State.modify (hash :)
+        pure (user |> set #passwordHash hash |> set #passwordResetTokenHash Nothing)
+    }
 
 portasFalsas :: [Text] -> PortasCadastroAluno (State [(Text, Text)])
 portasFalsas existentes = PortasCadastroAluno

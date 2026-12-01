@@ -40,6 +40,7 @@ CREATE TABLE grades (
 
 -- Usuários do sistema (login do IHP). locked_at e failed_login_attempts são exigidos
 -- pelo IHP: após 10 tentativas erradas a conta fica bloqueada por 1 hora.
+-- password_reset_*: recuperação de senha (hash SHA-256 do token enviado por link e validade).
 CREATE TABLE users (
     id UUID DEFAULT uuid_generate_v4() PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
@@ -49,7 +50,9 @@ CREATE TABLE users (
     document TEXT DEFAULT NULL,
     locked_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
     failed_login_attempts INT DEFAULT 0 NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    password_reset_token_hash TEXT DEFAULT NULL,
+    password_reset_expires_at TIMESTAMP WITH TIME ZONE DEFAULT NULL
 );
 
 CREATE INDEX enrollments_student_id_index ON enrollments (student_id);
@@ -57,6 +60,7 @@ CREATE INDEX enrollments_subject_id_index ON enrollments (subject_id);
 CREATE INDEX subjects_course_id_index ON subjects (course_id);
 CREATE INDEX subjects_professor_id_index ON subjects (professor_id);
 CREATE INDEX grades_enrollment_id_index ON grades (enrollment_id);
+CREATE UNIQUE INDEX users_password_reset_token_hash_index ON users (password_reset_token_hash);
 
 ALTER TABLE enrollments ADD CONSTRAINT enrollments_ref_student_id FOREIGN KEY (student_id) REFERENCES users (id) ON DELETE CASCADE;
 ALTER TABLE enrollments ADD CONSTRAINT enrollments_ref_subject_id FOREIGN KEY (subject_id) REFERENCES subjects (id) ON DELETE CASCADE;

@@ -10,6 +10,7 @@ module Application.Helper.Controller
     , tentar
     , logAuthInfo
     , logAuthWarn
+    , logAuthError
     ) where
 
 import IHP.ControllerPrelude
@@ -76,6 +77,10 @@ logAuthInfo mensagem = escreverLog "INFO" ("[auth] " <> mensagem)
 -- Log de alerta para tentativas malsucedidas (credenciais erradas, conta bloqueada).
 logAuthWarn :: Text -> IO ()
 logAuthWarn mensagem = escreverLog "WARN" ("[auth] " <> mensagem)
+
+-- Log de erro de um fluxo de autenticação (ex.: falha ao enviar e-mail).
+logAuthError :: Text -> IO ()
+logAuthError mensagem = escreverLog "ERROR" ("[auth] " <> mensagem)
 
 -- Escreve uma linha no log do servidor (stderr), que o IHP exibe no terminal.
 escreverLog :: Text -> Text -> IO ()
