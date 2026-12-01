@@ -53,6 +53,11 @@ O sistema tem login por e-mail/senha, bloqueio de conta após tentativas erradas
 papéis com permissões (`admin`, `professor`, `aluno`) e **cadastro público** de novos
 usuários (`/Register`), que entram com o papel `aluno`.
 
+### Recuperação de senha
+
+O sistema tem **recuperação de senha**: na tela de login, "Esqueci minha senha" envia por e-mail
+um link para criar uma nova senha. Detalhes em `RELATORIO_MUDANCAS.txt` (seção 14).
+
 A criptografia e a configuração ficam isoladas no módulo `Application.Security`:
 
 * **Hash de senhas com bcrypt:** `gerarHashSenha` (o efeito/aleatoriedade fica contido no `IO`) e
